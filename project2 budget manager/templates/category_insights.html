@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Category Insights{% endblock %}
+
+{% block extra_head %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .grid2 { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+    table { width:100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border:1px solid rgba(255,255,255,0.16); padding: 10px; font-size: 14px; }
+    th { background: rgba(255,255,255,0.06); }
+    canvas { background: rgba(255,255,255,0.03); border-radius: 12px; padding: 8px; }
+    .badge { background: rgba(20,184,166,0.18); border: 1px solid rgba(20,184,166,0.35); padding: 8px 10px; border-radius: 12px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="row" style="align-items:flex-start;">
+      <div>
+        <h2 class="sectionTitle" style="margin:0;">Category Insights</h2>
+        <div class="muted">Totals, averages, min/max, and advanced max/avg/min lines.</div>
+      </div>
+      <div style="min-width: 260px;">
+        <div class="muted" style="margin-bottom: 6px; font-weight: 700;">Time view</div>
+        <select id="viewSelect">
+          <option value="monthly" selected>Monthly</option>
+          <option value="yearly">Yearly</option>
+          <option value="all">All-time</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="muted">Highest spending category</div>
+      <div style="font-size:20px;font-weight:900;margin-top:6px;" id="highestCat">-</div>
+    </div>
+    <div class="card">
+      <div class="muted">Lowest spending category</div>
+      <div style="font-size:20px;font-weight:900;margin-top:6px;" id="lowestCat">-</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:center;">
+      <div>
+        <div style="font-weight:900;font-size:18px;">AI Recommendations</div>
+        <div class="muted">Predicted balance and suggestions based on your spending.</div>
+      </div>
+    </div>
+    <div style="margin-top:10px;opacity:0.95;" id="aiCatHeadline">Loading...</div>
+    <div style="margin-top:10px;">
+      <div class="muted" style="margin-bottom:6px;font-weight:700;">Alerts</div>
+      <ul style="margin:0;padding-left:18px;" id="aiCatAlerts"></ul>
+    </div>
+    <div style="margin-top:10px;">
+      <div class="muted" style="margin-bottom:6px;font-weight:700;">Insights</div>
+      <ul style="margin:0;padding-left:18px;" id="aiCatInsights"></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:center;">
+      <div>
+        <div class="muted">Category stats</div>
+        <div class="muted" id="rangeInfo" style="margin-top:4px;"></div>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Total</th>
+          <th>Average</th>
+          <th>Minimum</th>
+          <th>Maximum</th>
+        </tr>
+      </thead>
+      <tbody id="catTbody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:center;">
+      <div style="min-width: 260px;">
+        <div class="muted" style="margin-bottom:6px;font-weight:700;">Advanced chart category</div>
+        <select id="categorySelect"></select>
+      </div>
+      <div class="badge" id="selectedCatBadge">-</div>
+    </div>
+    <div style="margin-top: 10px;">
+      <canvas id="advancedChart" height="260"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const viewSelect = document.getElementById("viewSelect");
+    const catTbody = document.getElementById("catTbody");
+    const highestCat = document.getElementById("highestCat");
+    const lowestCat = document.getElementById("lowestCat");
+    const rangeInfo = document.getElementById("rangeInfo");
+    const categorySelect = document.getElementById("categorySelect");
+    const selectedCatBadge = document.getElementById("selectedCatBadge");
+    const advancedCtx = document.getElementById("advancedChart").getContext("2d");
+
+    let current = null;
+    let chart = null;
+
+    function buildConstantSeries(labels, value) {
+      return labels.map(() => (value ?? 0));
+    }
+
+    function renderChartForCategory(categoryName) {
+      if (!current || !categoryName) return;
+      const lines = current.chart_lines_by_category[categoryName];
+      const labels = current.labels;
+
+      const minVal = lines.min;
+      const avgVal = lines.avg;
+      const maxVal = lines.max;
+
+      if (chart) chart.destroy();
+      chart = new Chart(advancedCtx, {
+        type: "line",
+        data: {
+          labels: labels,
+          datasets: [
+            { label: "Max line", data: buildConstantSeries(labels, maxVal), borderWidth: 2, pointRadius: 0, tension: 0.1 },
+            { label: "Avg line", data: buildConstantSeries(labels, avgVal), borderWidth: 2, pointRadius: 0, tension: 0.1 },
+            { label: "Min line", data: buildConstantSeries(labels, minVal), borderWidth: 2, pointRadius: 0, tension: 0.1 },
+          ],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: "bottom" } },
+          scales: {
+            x: { ticks: { maxRotation: 0, autoSkip: true } },
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function renderCategories() {
+      catTbody.innerHTML = "";
+      current.categories.forEach(c => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${c.name}</td>
+          <td>${Number(c.total).toFixed(2)}</td>
+          <td>${Number(c.average).toFixed(2)}</td>
+          <td>${Number(c.min).toFixed(2)}</td>
+          <td>${Number(c.max).toFixed(2)}</td>
+        `;
+        catTbody.appendChild(tr);
+      });
+    }
+
+    async function loadInsights(view) {
+      const res = await fetch(`/api/analytics/category-insights?view=${encodeURIComponent(view)}`);
+      current = await res.json();
+
+      rangeInfo.textContent = `Range: ${current.start} to ${current.end}`;
+
+      if (current.highlights.highest) highestCat.textContent = `${current.highlights.highest.name} (${current.highlights.highest.total.toFixed(2)})`;
+      else highestCat.textContent = "-";
+
+      if (current.highlights.lowest) lowestCat.textContent = `${current.highlights.lowest.name} (${current.highlights.lowest.total.toFixed(2)})`;
+      else lowestCat.textContent = "-";
+
+      renderCategories();
+
+      categorySelect.innerHTML = "";
+      if (current.categories.length === 0) return;
+
+      current.categories.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = c.name;
+        categorySelect.appendChild(opt);
+      });
+
+      const defaultName = current.highlights.highest?.name || current.categories[0].name;
+      categorySelect.value = defaultName;
+      selectedCatBadge.textContent = `Selected: ${defaultName}`;
+      renderChartForCategory(defaultName);
+    }
+
+    categorySelect.addEventListener("change", () => {
+      const name = categorySelect.value;
+      selectedCatBadge.textContent = `Selected: ${name}`;
+      renderChartForCategory(name);
+    });
+
+    viewSelect.addEventListener("change", () => {
+      loadInsights(viewSelect.value);
+    });
+
+    loadInsights(viewSelect.value);
+
+    // AI Recommendations are independent from the time view.
+    (async function loadAI() {
+      try {
+        const res = await fetch("/api/ai/insights");
+        const data = await res.json();
+        document.getElementById("aiCatHeadline").textContent =
+          data.headline ? data.headline : `Predicted end-of-cycle balance: ${(data.prediction?.predicted_end_balance ?? 0).toFixed(2)}`;
+
+        const alertsEl = document.getElementById("aiCatAlerts");
+        alertsEl.innerHTML = "";
+        (data.alerts || []).forEach(a => {
+          const li = document.createElement("li");
+          li.textContent = a;
+          alertsEl.appendChild(li);
+        });
+
+        const insightsEl = document.getElementById("aiCatInsights");
+        insightsEl.innerHTML = "";
+        (data.insights || []).forEach(i => {
+          const li = document.createElement("li");
+          li.textContent = i;
+          insightsEl.appendChild(li);
+        });
+      } catch (e) {
+        document.getElementById("aiCatHeadline").textContent = "AI insights unavailable.";
+      }
+    })();
+  </script>
+{% endblock %}
+

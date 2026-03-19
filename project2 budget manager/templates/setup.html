@@ -1,0 +1,267 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Setup - Budget Manager</title>
+    <style>
+      body { font-family: Arial, sans-serif; background: #0a4f43; color: #fff; margin: 0; }
+      .wrap { max-width: 980px; margin: 0 auto; padding: 34px 16px; }
+      .card { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+      label { display: block; margin-top: 10px; font-size: 14px; opacity: 0.95; }
+      input, select, button { padding: 10px; margin-top: 6px; border-radius: 10px; border: 0; width: 100%; box-sizing: border-box; }
+      button { background: #14b8a6; color: #052e2a; font-weight: 700; cursor: pointer; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+      @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+      .row { display: flex; gap: 10px; align-items: end; }
+      .row > * { flex: 1; }
+      .mini { font-size: 12px; opacity: 0.9; margin-top: 8px; }
+      .err { background: rgba(255,0,0,0.18); border: 1px solid rgba(255,0,0,0.35); padding: 10px; border-radius: 10px; margin-bottom: 10px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+      th, td { border: 1px solid rgba(255,255,255,0.18); padding: 10px; font-size: 14px; }
+      th { background: rgba(255,255,255,0.06); }
+      .danger { background: rgba(255,0,0,0.18); color: #fff; border: 1px solid rgba(255,0,0,0.35); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h2 style="margin-top: 0;">First-time setup</h2>
+        <p style="margin-top:0;opacity:0.95;">Create your financial calendar by entering your details and expected expenses.</p>
+        {% if error %}
+          <div class="err">{{ error }}</div>
+        {% endif %}
+
+        <form id="setupForm" method="POST" action="/setup">
+          <div class="grid">
+            <div>
+              <label>Name (required)</label>
+              <input type="text" name="name" required />
+            </div>
+            <div>
+              <label>Age (optional)</label>
+              <input type="number" name="age" min="1" max="120" />
+            </div>
+          </div>
+          <label>Job (optional)</label>
+          <input type="text" name="job" placeholder="e.g., Student, Engineer..." />
+
+          <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.18); margin: 16px 0;" />
+
+          <div class="grid">
+            <div>
+              <label>Monthly Salary / Income (required)</label>
+              <input type="number" name="salary" step="0.01" min="0" required />
+            </div>
+            <div>
+              <label>Salary credit date (day of month, required)</label>
+              <input type="number" name="salary_credit_date" min="1" max="31" required />
+              <div class="mini">Example: enter <code>6</code> if salary is credited every month on the 6th.</div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div>
+              <label>Previous month remaining (required)</label>
+              <input type="number" name="previous_month_remaining" step="0.01" min="0" required />
+            </div>
+            <div>
+              <label>Total amount in account (editable)</label>
+              <input type="number" name="total_amount_in_account" step="0.01" min="0" required />
+              <div class="mini">If you want, leave it as <code>previous + salary</code>. You can change it later in Settings.</div>
+            </div>
+          </div>
+
+          <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.18); margin: 16px 0;" />
+
+          <h3 style="margin: 0 0 6px 0;">Expense categories</h3>
+          <p style="margin-top:0;opacity:0.95;">Add recurring expense expectations. We’ll generate calendar entries automatically.</p>
+
+          <div class="card" style="background: rgba(255,255,255,0.04); border-radius: 12px; margin-bottom: 12px;">
+            <div class="row" style="margin-bottom: 6px;">
+              <div>
+                <label>Category type</label>
+                <select id="categoryType">
+                  <option value="predefined" selected>Predefined</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+              <div id="predefinedWrap">
+                <label>Pick predefined category</label>
+                <select id="predefinedCategory">
+                  {% for c in predefined_categories %}
+                    <option value="{{ c }}">{{ c }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div id="customWrap" style="display:none;">
+                <label>Custom category name</label>
+                <input type="text" id="customCategoryName" placeholder="e.g., Medical emergency" />
+              </div>
+            </div>
+
+            <div class="grid">
+              <div>
+                <label>Expected amount (required)</label>
+                <input type="number" id="expectedAmount" step="0.01" min="0" value="" />
+              </div>
+              <div>
+                <label>Frequency (required)</label>
+                <select id="frequency">
+                  <option value="ONE_TIME">One-time</option>
+                  <option value="WEEKLY">Weekly</option>
+                  <option value="MONTHLY" selected>Monthly</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid">
+              <div>
+                <label>Optional specific day of month (1-31)</label>
+                <input type="number" id="specificDay" min="1" max="31" placeholder="e.g., 3" />
+                <div class="mini">Used to place the first occurrence. Leave empty for defaults.</div>
+              </div>
+              <div>
+                <label>&nbsp;</label>
+                <button type="button" id="addCategoryBtn">Add Category</button>
+              </div>
+            </div>
+          </div>
+
+          <input type="hidden" name="categories_json" id="categories_json" value="[]" />
+
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Expected</th>
+                <th>Frequency</th>
+                <th>Day (opt.)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="categoriesTbody"></tbody>
+          </table>
+
+          <div style="margin-top: 16px;">
+            <button type="submit">Generate Calendar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      const predefinedCategoryEl = document.getElementById("predefinedCategory");
+      const customWrap = document.getElementById("customWrap");
+      const predefinedWrap = document.getElementById("predefinedWrap");
+      const categoryTypeEl = document.getElementById("categoryType");
+      const customCategoryNameEl = document.getElementById("customCategoryName");
+      const expectedAmountEl = document.getElementById("expectedAmount");
+      const frequencyEl = document.getElementById("frequency");
+      const specificDayEl = document.getElementById("specificDay");
+      const addCategoryBtn = document.getElementById("addCategoryBtn");
+      const categoriesTbody = document.getElementById("categoriesTbody");
+      const categoriesJsonEl = document.getElementById("categories_json");
+
+      const salaryEl = document.querySelector('input[name="salary"]');
+      const prevEl = document.querySelector('input[name="previous_month_remaining"]');
+      const totalEl = document.querySelector('input[name="total_amount_in_account"]');
+
+      let categories = [];
+
+      function renderCategories() {
+        categoriesTbody.innerHTML = "";
+        categories.forEach((c, idx) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${c.is_predefined ? "📌 " : ""}${escapeHtml(c.name)}</td>
+            <td>${Number(c.expected_amount).toFixed(2)}</td>
+            <td>${escapeHtml(c.frequency)}</td>
+            <td>${c.specific_day ? escapeHtml(String(c.specific_day)) : "-"}</td>
+            <td style="text-align:right;">
+              <button type="button" class="danger" style="padding:8px 10px;border-radius:10px;" data-idx="${idx}">Remove</button>
+            </td>
+          `;
+          categoriesTbody.appendChild(tr);
+        });
+        categoriesJsonEl.value = JSON.stringify(categories);
+
+        categoriesTbody.querySelectorAll("button[data-idx]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const i = Number(btn.getAttribute("data-idx"));
+            categories.splice(i, 1);
+            renderCategories();
+          });
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, function (m) {
+          switch (m) {
+            case "&": return "&amp;";
+            case "<": return "&lt;";
+            case ">": return "&gt;";
+            case "\"": return "&quot;";
+            case "'": return "&#039;";
+          }
+          return m;
+        });
+      }
+
+      categoryTypeEl.addEventListener("change", () => {
+        const type = categoryTypeEl.value;
+        if (type === "custom") {
+          customWrap.style.display = "block";
+          predefinedWrap.style.display = "none";
+        } else {
+          customWrap.style.display = "none";
+          predefinedWrap.style.display = "block";
+        }
+      });
+
+      addCategoryBtn.addEventListener("click", () => {
+        const type = categoryTypeEl.value;
+        const name = (type === "custom") ? customCategoryNameEl.value.trim() : predefinedCategoryEl.value;
+        const expected_amount = expectedAmountEl.value;
+        const frequency = frequencyEl.value;
+        const specific_day = specificDayEl.value ? Number(specificDayEl.value) : null;
+        const is_predefined = type === "predefined";
+
+        if (!name) { alert("Enter a category name."); return; }
+        if (!expected_amount || Number(expected_amount) < 0) { alert("Enter a valid expected amount."); return; }
+
+        categories.push({ name, expected_amount: Number(expected_amount), frequency, specific_day, is_predefined });
+        expectedAmountEl.value = "";
+        specificDayEl.value = "";
+        renderCategories();
+      });
+
+      function recomputeTotal() {
+        const s = salaryEl.value ? Number(salaryEl.value) : 0;
+        const p = prevEl.value ? Number(prevEl.value) : 0;
+        if (!totalEl.dataset.userEdited) {
+          totalEl.value = (s + p).toFixed(2);
+        }
+      }
+
+      [salaryEl, prevEl].forEach(el => {
+        el.addEventListener("input", () => {
+          recomputeTotal();
+        });
+      });
+
+      totalEl.addEventListener("input", () => {
+        totalEl.dataset.userEdited = "1";
+      });
+
+      // Initial fill.
+      recomputeTotal();
+      renderCategories();
+
+      document.getElementById("setupForm").addEventListener("submit", () => {
+        categoriesJsonEl.value = JSON.stringify(categories);
+      });
+    </script>
+  </body>
+</html>
+

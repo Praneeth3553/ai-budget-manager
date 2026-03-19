@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Analytics Dashboard{% endblock %}
+
+{% block extra_head %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    canvas { background: rgba(255,255,255,0.03); border-radius: 12px; padding: 8px; }
+    .statValue { font-size: 22px; font-weight: 800; }
+    .muted { opacity:0.9; font-size: 12px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="row" style="margin-bottom: 14px;">
+    <div>
+      <h2 class="sectionTitle" style="margin:0;">Analytics Dashboard</h2>
+      <div class="muted">Paid spending analytics for your current cycle and recent months.</div>
+    </div>
+    <a class="btnLink" href="/dashboard">Back</a>
+  </div>
+
+      <div class="grid" style="margin-top:14px;">
+        <div class="card">
+          <div class="muted">Avg daily spending</div>
+          <div class="statValue" id="avgDaily">-</div>
+        </div>
+        <div class="card">
+          <div class="muted">Avg monthly spending</div>
+          <div class="statValue" id="avgMonthly">-</div>
+        </div>
+        <div class="card">
+          <div class="muted">Min daily</div>
+          <div class="statValue" id="minDaily">-</div>
+        </div>
+        <div class="card">
+          <div class="muted">Max daily</div>
+          <div class="statValue" id="maxDaily">-</div>
+        </div>
+        <div class="card" style="grid-column: 1 / -1;">
+          <div class="muted">Total spending</div>
+          <div class="statValue" id="totalSpending">-</div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:14px;">
+        <div class="card">
+          <h3 style="margin:0 0 10px 0;">Daily Spending</h3>
+          <canvas id="dailyChart" height="220"></canvas>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px 0;">Monthly Spending</h3>
+          <canvas id="monthlyChart" height="220"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px;">
+        <h3 style="margin:0 0 10px 0;">Category-wise Spending</h3>
+        <canvas id="categoryChart" height="260"></canvas>
+      </div>
+  <script>
+      async function loadAnalytics() {
+        const [dailyRes, monthlyRes, catRes] = await Promise.all([
+          fetch("/api/analytics/daily"),
+          fetch("/api/analytics/monthly"),
+          fetch("/api/analytics/category")
+        ]);
+
+        const daily = await dailyRes.json();
+        const monthly = await monthlyRes.json();
+        const cat = await catRes.json();
+
+        // Stats
+        document.getElementById("avgDaily").textContent = (daily.stats.avg_daily ?? 0).toFixed(2);
+        document.getElementById("avgMonthly").textContent = (monthly.stats.avg_monthly ?? 0).toFixed(2);
+        document.getElementById("minDaily").textContent = (daily.stats.min_daily ?? 0).toFixed(2);
+        document.getElementById("maxDaily").textContent = (daily.stats.max_daily ?? 0).toFixed(2);
+        document.getElementById("totalSpending").textContent = (daily.stats.total_spending ?? 0).toFixed(2);
+
+        // Daily Chart
+        const dailyCtx = document.getElementById("dailyChart").getContext("2d");
+        new Chart(dailyCtx, {
+          type: "bar",
+          data: {
+            labels: daily.labels,
+            datasets: [{
+              label: "Daily paid spending",
+              data: daily.data,
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            scales: { x: { ticks: { maxRotation: 0, autoSkip: true } }, y: { beginAtZero: true } },
+            plugins: { legend: { display: true } }
+          }
+        });
+
+        // Monthly Chart
+        const monthlyCtx = document.getElementById("monthlyChart").getContext("2d");
+        new Chart(monthlyCtx, {
+          type: "bar",
+          data: {
+            labels: monthly.labels,
+            datasets: [{
+              label: "Monthly paid spending",
+              data: monthly.data,
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            scales: { x: { ticks: { autoSkip: true } }, y: { beginAtZero: true } },
+            plugins: { legend: { display: true } }
+          }
+        });
+
+        // Category Chart
+        const categoryCtx = document.getElementById("categoryChart").getContext("2d");
+        new Chart(categoryCtx, {
+          type: "pie",
+          data: {
+            labels: cat.labels.slice(0, 10),
+            datasets: [{
+              data: cat.data.slice(0, 10)
+            }]
+          },
+          options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+        });
+      }
+
+      loadAnalytics().catch(() => {
+        alert("Failed to load analytics.");
+      });
+  </script>
+{% endblock %}
+

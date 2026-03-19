@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="row" style="align-items:flex-start;">
+      <div>
+        <h2 class="sectionTitle" style="margin:0;">Settings</h2>
+        <div class="muted">Update your salary, credit date, and starting balance.</div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top: 12px;">
+      <div>
+        <label>Salary</label>
+        <input id="salaryInput" type="number" step="0.01" min="0" />
+      </div>
+      <div>
+        <label>Salary credit date (day of month)</label>
+        <input id="creditDayInput" type="number" min="1" max="31" />
+      </div>
+      <div>
+        <label>Previous month remaining</label>
+        <input id="prevRemainingInput" type="number" step="0.01" min="0" />
+      </div>
+      <div>
+        <label>Total amount in account</label>
+        <input id="totalAmountInput" type="number" step="0.01" min="0" />
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <button type="button" id="saveFinancialsBtn">Save</button>
+      <div class="muted" id="settingsMsg" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    // Simple 2-column grid helper
+    const grid2Style = document.createElement("style");
+    grid2Style.textContent = ".grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}@media(max-width:780px){.grid2{grid-template-columns:1fr;}}";
+    document.head.appendChild(grid2Style);
+
+    async function loadFinancials() {
+      const res = await fetch("/api/profile");
+      const data = await res.json();
+      document.getElementById("salaryInput").value = data.salary ?? 0;
+      document.getElementById("creditDayInput").value = data.salary_credit_date ?? "";
+      document.getElementById("prevRemainingInput").value = data.previous_month_remaining ?? 0;
+      document.getElementById("totalAmountInput").value = data.total_amount_in_account ?? 0;
+    }
+
+    document.getElementById("saveFinancialsBtn").addEventListener("click", async () => {
+      document.getElementById("settingsMsg").textContent = "Saving...";
+      const payload = {
+        salary: document.getElementById("salaryInput").value,
+        salary_credit_date: document.getElementById("creditDayInput").value,
+        previous_month_remaining: document.getElementById("prevRemainingInput").value,
+        total_amount_in_account: document.getElementById("totalAmountInput").value,
+      };
+
+      const res = await fetch("/api/profile/update-financials", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        document.getElementById("settingsMsg").textContent = "Failed to save.";
+        return;
+      }
+      document.getElementById("settingsMsg").textContent = "Saved.";
+    });
+
+    loadFinancials().catch(()=>{});
+  </script>
+{% endblock %}
+

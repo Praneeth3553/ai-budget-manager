@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Add Expense{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="row" style="margin-bottom: 10px;">
+      <h2 class="sectionTitle" style="margin:0;">Add Expense</h2>
+      <div class="muted">Create a custom expense and mark its status.</div>
+    </div>
+
+    <form id="addExpenseForm">
+      <label>Date</label>
+      <input type="date" id="dateEl" required />
+
+      <label>Amount</label>
+      <input type="number" id="amountEl" step="0.01" min="0" required />
+
+      <label>Status</label>
+      <select id="statusEl">
+        <option value="PENDING" selected>PENDING</option>
+        <option value="PAID">PAID</option>
+        <option value="NOT_PAID">NOT_PAID</option>
+        <option value="NOT_REQUIRED">NOT_REQUIRED</option>
+      </select>
+
+      <label>Category</label>
+      <select id="categorySelect">
+        <option value="__custom__" selected>Custom</option>
+        {% for c in categories %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+        {% endfor %}
+      </select>
+
+      <div id="customWrap">
+        <label>Custom category name</label>
+        <input type="text" id="customCategoryName" placeholder="e.g., Medical emergency" />
+      </div>
+
+      <div style="margin-top: 14px;">
+        <button type="submit">Add</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const dateEl = document.getElementById("dateEl");
+    const categorySelect = document.getElementById("categorySelect");
+    const customWrap = document.getElementById("customWrap");
+    const customCategoryName = document.getElementById("customCategoryName");
+    const form = document.getElementById("addExpenseForm");
+
+    // Default to today.
+    const today = new Date();
+    dateEl.value = today.toISOString().slice(0, 10);
+
+    function renderCategoryUI() {
+      customWrap.style.display = categorySelect.value === "__custom__" ? "block" : "none";
+    }
+    categorySelect.addEventListener("change", renderCategoryUI);
+    renderCategoryUI();
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const payload = {
+        date: dateEl.value,
+        amount: document.getElementById("amountEl").value,
+        status: document.getElementById("statusEl").value,
+        category_id: categorySelect.value === "__custom__" ? null : Number(categorySelect.value),
+        custom_category_name: categorySelect.value === "__custom__" ? (customCategoryName.value || "").trim() : null
+      };
+
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const t = await res.text();
+        alert("Failed to add expense: " + t);
+        return;
+      }
+
+      window.location.href = "/monthly-balance";
+    });
+  </script>
+{% endblock %}
+

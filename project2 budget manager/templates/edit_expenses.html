@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Edit Expenses{% endblock %}
+
+{% block extra_head %}
+  <style>
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid rgba(255,255,255,0.16); padding: 10px; font-size: 14px; vertical-align: top; }
+    th { background: rgba(255,255,255,0.06); }
+    .link { color: var(--text); text-decoration:none; opacity:0.9; }
+    .smallMuted { color: var(--muted); font-size: 12px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="row">
+      <div>
+        <h2 class="sectionTitle" style="margin:0;">Edit Expenses</h2>
+        <div class="smallMuted" id="cycleInfo"></div>
+      </div>
+      <a class="link" href="/add-expense">Add Expense</a>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Category</th>
+          <th>Custom Name</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="entriesTbody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const categories = {{ categories|tojson }};
+
+    const entriesTbody = document.getElementById("entriesTbody");
+    const cycleInfo = document.getElementById("cycleInfo");
+
+    function buildCategorySelect(entry) {
+      const select = document.createElement("select");
+      select.innerHTML = '<option value="__custom__">Custom</option>' + categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+
+      if (entry.category_id) {
+        select.value = String(entry.category_id);
+      } else {
+        select.value = "__custom__";
+      }
+      return select;
+    }
+
+    function buildStatusSelect(entry) {
+      const select = document.createElement("select");
+      const options = ["PENDING","PAID","NOT_PAID","NOT_REQUIRED"];
+      options.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        if (entry.status === s) opt.selected = true;
+        select.appendChild(opt);
+      });
+      return select;
+    }
+
+    function renderTable(calendar) {
+      cycleInfo.textContent = `Cycle: ${calendar.start} to ${calendar.end} | Balance: ${Number(calendar.current_balance || 0).toFixed(2)}`;
+      entriesTbody.innerHTML = "";
+
+      const allEntries = [];
+      calendar.days.forEach(d => (d.entries || []).forEach(e => allEntries.push(e)));
+
+      allEntries.forEach(entry => {
+        const tr = document.createElement("tr");
+
+        const dateTd = document.createElement("td");
+        const dateInput = document.createElement("input");
+        dateInput.type = "date";
+        dateInput.value = entry.date;
+        dateTd.appendChild(dateInput);
+
+        const catTd = document.createElement("td");
+        const catSelect = buildCategorySelect(entry);
+        catTd.appendChild(catSelect);
+
+        const customTd = document.createElement("td");
+        const customInput = document.createElement("input");
+        customInput.type = "text";
+        customInput.value = entry.custom_category_name || "";
+        customTd.appendChild(customInput);
+
+        const amountTd = document.createElement("td");
+        const amountInput = document.createElement("input");
+        amountInput.type = "number";
+        amountInput.step = "0.01";
+        amountInput.min = "0";
+        amountInput.value = entry.amount;
+        amountTd.appendChild(amountInput);
+
+        const statusTd = document.createElement("td");
+        const statusSelect = buildStatusSelect(entry);
+        statusTd.appendChild(statusSelect);
+
+        const actionTd = document.createElement("td");
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.textContent = "Save";
+        actionTd.appendChild(saveBtn);
+
+        tr.appendChild(dateTd);
+        tr.appendChild(catTd);
+        tr.appendChild(customTd);
+        tr.appendChild(amountTd);
+        tr.appendChild(statusTd);
+        tr.appendChild(actionTd);
+
+        function updateCustomEnabled() {
+          const isCustom = catSelect.value === "__custom__";
+          customInput.disabled = !isCustom;
+        }
+        updateCustomEnabled();
+        catSelect.addEventListener("change", updateCustomEnabled);
+
+        saveBtn.addEventListener("click", async () => {
+          const isCustom = catSelect.value === "__custom__";
+          const payload = {
+            date: dateInput.value,
+            amount: amountInput.value,
+            status: statusSelect.value,
+            category_id: isCustom ? null : Number(catSelect.value),
+            custom_category_name: isCustom ? (customInput.value || "").trim() : null
+          };
+
+          const res = await fetch(`/api/expenses/${entry.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            alert("Failed to update expense.");
+            return;
+          }
+          await loadCalendar();
+        });
+
+        entriesTbody.appendChild(tr);
+      });
+    }
+
+    async function loadCalendar() {
+      const res = await fetch("/api/calendar");
+      if (!res.ok) {
+        entriesTbody.innerHTML = `<tr><td colspan="6">Failed to load calendar.</td></tr>`;
+        return;
+      }
+      const data = await res.json();
+      renderTable(data);
+    }
+
+    loadCalendar();
+  </script>
+{% endblock %}
+

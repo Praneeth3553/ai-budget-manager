@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+  <div class="row" style="margin-bottom: 12px;">
+    <div>
+      <h2 class="sectionTitle" style="margin:0;">Dashboard</h2>
+      <div class="muted">Welcome, {{ current_user.name or "User" }}</div>
+    </div>
+    <a class="btnLink" style="text-decoration:none;color:var(--text);" href="/monthly-balance">Go to Monthly Balance</a>
+  </div>
+
+  <div class="cardsGrid">
+    <div class="card metricCard">
+      <div class="metricLabel">Total Amount in Account</div>
+      <div class="metricValue" id="totalAmountValue">-</div>
+      <div class="metricHint">Based on your current cycle</div>
+    </div>
+    <div class="card metricCard">
+      <div class="metricLabel">Previous Month Remaining</div>
+      <div class="metricValue" id="prevRemainingValue">-</div>
+      <div class="metricHint">Carry-forward amount</div>
+    </div>
+    <div class="card metricCard">
+      <div class="metricLabel">Total Expenses (Paid)</div>
+      <div class="metricValue" id="totalExpensesValue">-</div>
+      <div class="metricHint">Only PAID items subtract</div>
+    </div>
+    <div class="card metricCard">
+      <div class="metricLabel">Remaining Balance</div>
+      <div class="metricValue" id="remainingBalanceValue">-</div>
+      <div class="metricHint">Total minus paid expenses</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top: 12px;">
+    <div class="row" style="align-items:center;">
+      <h3 class="sectionTitle" style="margin:0;">AI Insights</h3>
+      <div class="muted" style="max-width: 520px;">
+        End-of-cycle prediction, run-out alerts, and budget recommendations.
+      </div>
+    </div>
+
+    <div style="margin-top: 10px; opacity: 0.95; font-weight: 850;" id="aiHeadline">Loading...</div>
+
+    <div style="display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-top: 12px;">
+      <div>
+        <div class="muted" style="font-weight:900; margin-bottom: 6px;">Alerts</div>
+        <ul style="margin:0; padding-left: 18px; opacity:0.95;" id="aiAlerts"></ul>
+      </div>
+      <div>
+        <div class="muted" style="font-weight:900; margin-bottom: 6px;">Insights</div>
+        <ul style="margin:0; padding-left: 18px; opacity:0.95;" id="aiInsights"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadDashboardCards() {
+      const [profileRes, calRes] = await Promise.all([fetch("/api/profile"), fetch("/api/calendar")]);
+      const profile = await profileRes.json();
+      const cal = await calRes.json();
+
+      const totalPaid = cal.days
+        .flatMap(d => d.entries || [])
+        .filter(e => e.status === "PAID")
+        .reduce((acc, e) => acc + Number(e.amount || 0), 0);
+
+      document.getElementById("totalAmountValue").textContent = Number(cal.total_amount_in_account || 0).toFixed(2);
+      document.getElementById("prevRemainingValue").textContent = Number(profile.previous_month_remaining || 0).toFixed(2);
+      document.getElementById("totalExpensesValue").textContent = totalPaid.toFixed(2);
+      document.getElementById("remainingBalanceValue").textContent = Number(cal.current_balance || 0).toFixed(2);
+    }
+
+    async function loadAI() {
+      try {
+        const res = await fetch("/api/ai/insights");
+        const data = await res.json();
+
+        document.getElementById("aiHeadline").textContent =
+          data.headline ? data.headline : `Predicted end-of-cycle balance: ${(data.prediction?.predicted_end_balance ?? 0).toFixed(2)}`;
+
+        const alertsEl = document.getElementById("aiAlerts");
+        alertsEl.innerHTML = "";
+        (data.alerts || []).forEach(a => {
+          const li = document.createElement("li");
+          li.textContent = a;
+          alertsEl.appendChild(li);
+        });
+
+        const insightsEl = document.getElementById("aiInsights");
+        insightsEl.innerHTML = "";
+        (data.insights || []).forEach(i => {
+          const li = document.createElement("li");
+          li.textContent = i;
+          insightsEl.appendChild(li);
+        });
+      } catch (e) {
+        document.getElementById("aiHeadline").textContent = "AI insights unavailable.";
+      }
+    }
+
+    loadDashboardCards().catch(() => {});
+    loadAI();
+  </script>
+{% endblock %}
+

@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Budget Manager{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}" />
+    <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body>
+    <div class="appShell">
+      <aside class="sidebar">
+        <div class="sidebarTop">
+          <div class="brand">
+            <div class="brandMark"></div>
+            <div class="brandText">
+              <div class="brandName">BudgetDash</div>
+              <div class="brandSub">AI Budget Manager</div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <a class="navItem" href="/dashboard">Dashboard</a>
+          <a class="navItem" href="/monthly-balance">Monthly Balance</a>
+          <a class="navItem" href="/add-expense">Add Expense</a>
+          <a class="navItem" href="/edit-expenses">Edit Expenses</a>
+          <a class="navItem" href="/analytics/dashboard">Analytics Dashboard</a>
+          <a class="navItem" href="/category-insights">Category Insights</a>
+          <a class="navItem" href="/settings">Settings</a>
+          <a class="navItem" href="/profile">
+            <span>Profile</span>
+          </a>
+        </nav>
+
+        <div class="sidebarBottom">
+          <div class="userMini">
+            <div class="userAvatarWrap">
+              {% if current_user.profile_image_path %}
+                <img class="userAvatar" src="{{ url_for('profile.profile_image', filename=current_user.profile_image_path.split('/')[-1]) }}" alt="Profile" />
+              {% else %}
+                <div class="userAvatarPlaceholder"></div>
+              {% endif %}
+            </div>
+            <div class="userMeta">
+              <div class="userName">{{ current_user.name or "User" }}</div>
+              <div class="userEmail">{{ current_user.email }}</div>
+            </div>
+          </div>
+
+          <form class="logoutForm" method="POST" action="/auth/logout">
+            <button type="submit" class="logoutBtn">Logout</button>
+          </form>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="mainInner">
+          {% block content %}{% endblock %}
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
+

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .avatar { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(20,184,166,0.6); background: rgba(255,255,255,0.06); }
+    .grid2 { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    @media (max-width: 780px) { .grid2 { grid-template-columns: 1fr; } }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="row" style="align-items:center;">
+      <div style="display:flex; gap: 14px; align-items:center;">
+        <img id="profileImg" class="avatar" src="" alt="Profile" />
+        <div>
+          <h2 class="sectionTitle" style="margin:0;">Profile</h2>
+          <div class="muted" id="profileEmail">-</div>
+        </div>
+      </div>
+      <div class="muted">Update your details and financial settings.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Edit Profile</h3>
+    <div class="grid2">
+      <div>
+        <label>Name</label>
+        <input id="nameInput" type="text" />
+      </div>
+      <div>
+        <label>Email</label>
+        <input id="emailInput" type="email" />
+      </div>
+      <div>
+        <label>Age</label>
+        <input id="ageInput" type="number" min="1" max="120" />
+      </div>
+      <div>
+        <label>Job</label>
+        <input id="jobInput" type="text" />
+      </div>
+    </div>
+    <div style="margin-top: 14px;">
+      <button type="button" id="saveProfileBtn">Save Profile</button>
+      <div class="muted" id="profileUpdateMsg" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Financial Settings</h3>
+    <div class="grid2">
+      <div>
+        <label>Salary</label>
+        <input id="salaryInput" type="number" step="0.01" min="0" />
+      </div>
+      <div>
+        <label>Salary credit date (day of month)</label>
+        <input id="creditDayInput" type="number" min="1" max="31" />
+      </div>
+      <div>
+        <label>Previous month remaining</label>
+        <input id="prevRemainingInput" type="number" step="0.01" min="0" />
+      </div>
+      <div>
+        <label>Total amount in account</label>
+        <input id="totalAmountInput" type="number" step="0.01" min="0" />
+      </div>
+    </div>
+    <div style="margin-top: 14px;">
+      <button type="button" id="saveFinancialsBtn">Save Financials</button>
+      <div class="muted" id="financialUpdateMsg" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Profile Picture</h3>
+    <div class="grid2">
+      <div>
+        <label>Upload / Change Image</label>
+        <input id="imageInput" type="file" accept="image/*" />
+        <div class="muted">Recommended: square image.</div>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button type="button" id="uploadImageBtn">Upload Image</button>
+        <div class="muted" id="imageUpdateMsg" style="margin-top:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Security</h3>
+    <div class="grid2">
+      <div>
+        <label>Old password</label>
+        <input id="oldPasswordInput" type="password" />
+      </div>
+      <div>
+        <label>New password</label>
+        <input id="newPasswordInput" type="password" />
+      </div>
+    </div>
+    <div style="margin-top: 14px;">
+      <button type="button" id="changePasswordBtn">Change Password</button>
+      <div class="muted" id="passwordUpdateMsg" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function loadProfile() {
+      const res = await fetch("/api/profile");
+      const data = await res.json();
+
+      $("nameInput").value = data.name ?? "";
+      $("emailInput").value = data.email ?? "";
+      $("ageInput").value = data.age ?? "";
+      $("jobInput").value = data.job ?? "";
+
+      $("salaryInput").value = data.salary ?? 0;
+      $("creditDayInput").value = data.salary_credit_date ?? "";
+      $("prevRemainingInput").value = data.previous_month_remaining ?? 0;
+      $("totalAmountInput").value = data.total_amount_in_account ?? 0;
+
+      $("profileEmail").textContent = data.email ?? "";
+      $("profileImg").src = data.profile_image_url || "";
+    }
+
+    $("saveProfileBtn").addEventListener("click", async () => {
+      $("profileUpdateMsg").textContent = "Saving...";
+      const payload = {
+        name: $("nameInput").value,
+        email: $("emailInput").value,
+        age: $("ageInput").value,
+        job: $("jobInput").value,
+      };
+      const res = await fetch("/api/profile/update", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      if (!res.ok) { $("profileUpdateMsg").textContent = "Failed to save profile."; return; }
+      $("profileUpdateMsg").textContent = "Profile saved.";
+    });
+
+    $("saveFinancialsBtn").addEventListener("click", async () => {
+      $("financialUpdateMsg").textContent = "Saving...";
+      const payload = {
+        salary: $("salaryInput").value,
+        salary_credit_date: $("creditDayInput").value,
+        previous_month_remaining: $("prevRemainingInput").value,
+        total_amount_in_account: $("totalAmountInput").value,
+      };
+      const res = await fetch("/api/profile/update-financials", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      if (!res.ok) { $("financialUpdateMsg").textContent = "Failed to save financials."; return; }
+      $("financialUpdateMsg").textContent = "Financials saved.";
+    });
+
+    $("uploadImageBtn").addEventListener("click", async () => {
+      const input = $("imageInput");
+      const file = input.files && input.files[0];
+      if (!file) { $("imageUpdateMsg").textContent = "Pick an image first."; return; }
+
+      const formData = new FormData();
+      formData.append("image", file);
+
+      $("imageUpdateMsg").textContent = "Uploading...";
+      const res = await fetch("/api/profile/upload-image", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) { $("imageUpdateMsg").textContent = data.error || "Upload failed."; return; }
+
+      $("profileImg").src = data.profile_image_url;
+      $("imageUpdateMsg").textContent = "Image updated.";
+    });
+
+    $("changePasswordBtn").addEventListener("click", async () => {
+      $("passwordUpdateMsg").textContent = "Updating...";
+      const payload = { old_password: $("oldPasswordInput").value, new_password: $("newPasswordInput").value };
+      const res = await fetch("/api/auth/change-password", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) { $("passwordUpdateMsg").textContent = data.error || "Password change failed."; return; }
+      $("passwordUpdateMsg").textContent = "Password changed successfully.";
+    });
+
+    loadProfile().catch(() => {});
+  </script>
+{% endblock %}
+
